@@ -13,12 +13,16 @@ module Sinatra
           OntologySubmission.find(submission.id).include(OntologySubmission.attributes).first
         end
         context = federation_context(submission)
+        policy = LinkedData::Services::Federation::Correspondence
+        current_source = policy.expected_uri(submission, context.source)
+        proposed_source = current_source
         proposed = nil
         if params.key?('pullLocation')
           pointer = submission.pullLocation
           begin
             submission.pullLocation = params['pullLocation'].to_s.empty? ? nil : RDF::URI.new(params['pullLocation'])
             proposed = federation_context(submission)
+            proposed_source = policy.expected_uri(submission, proposed.source)
           ensure
             submission.pullLocation = pointer
           end
@@ -26,10 +30,14 @@ module Sinatra
         filtered = LinkedData::Services::Federation::EditPolicy.filter(submission, params,
           context: context, proposed_context: proposed)
         params.replace(filtered)
-        if params.key?('pullLocation') && params['pullLocation'].to_s != submission.pullLocation.to_s
+        pointer_changed = params.key?('pullLocation') && params['pullLocation'].to_s != submission.pullLocation.to_s
+        id_changed = params.key?('submissionId') && params['submissionId'].to_i != submission.submissionId
+        ontology_changed = params.key?('ontology') && params['ontology'].to_s != submission.ontology.id.to_s
+        if id_changed || ontology_changed || (pointer_changed && (current_source.nil? || current_source != proposed_source))
           original.metadataSyncedAt = nil
           original.metadataSyncSource = nil
           original.metadataSyncError = nil
+          original.metadataSyncApprovedSource = nil
           original.metadataSyncRevision = SecureRandom.uuid
         end
       rescue LinkedData::Services::Federation::EditPolicy::Rejected
@@ -57,6 +65,21 @@ module Sinatra
         error 404, {error_code: 'submission_not_found'} unless submission
         submission.bring(*OntologySubmission.attributes)
         [ontology, submission]
+      end
+
+      def federation_sync_reply(result)
+        payload = result.to_h
+        failure = payload[:error_code]
+        code = if failure.nil?
+                 200
+               elsif %i[submission_correspondence_required review_expired sync_in_progress source_changed local_metadata_changed].include?(failure)
+                 409
+               elsif %i[invalid_source_metadata incomplete_source_metadata source_visibility_conflict].include?(failure)
+                 422
+               else
+                 503
+               end
+        reply code, payload
       end
     end
   end

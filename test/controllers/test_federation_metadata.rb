@@ -47,7 +47,8 @@ helpers do
   def current_user
     env['REMOTE_USER']
   end
-  def federation_context(_record)
+  def federation_context(record)
+    return settings.federation_context_factory.first.call(record) if settings.respond_to?(:federation_context_factory) && settings.federation_context_factory
     settings.federation_context
   end
   def populate_from_params(record, values)
@@ -70,10 +71,15 @@ end
 class TestFederationMetadataRoutes < Minitest::Test
   include Rack::Test::Methods
   Federation = LinkedData::Services::Federation
-  Context = Struct.new(:source, :allowed, :runs) do
+  Context = Struct.new(:source, :allowed, :runs, :previews, :last_review_token) do
     def managed?; allowed; end
     def status; {state: :warning, managed_fields: [:description], error_code: :submission_correspondence_required}; end
-    def run(**)
+    def preview(**)
+      self.previews = previews.to_i + 1
+      {state: :review, error_code: nil, review_token: 'fixture-review'}
+    end
+    def run(review_token: nil, **)
+      self.last_review_token = review_token
       self.runs += 1
       Federation::MetadataSync::Result.new(state: :warning, error_code: :submission_correspondence_required)
     end
@@ -100,6 +106,7 @@ class TestFederationMetadataRoutes < Minitest::Test
       portals: [{name: 'Canonical', api: 'https://canonical.example.org', ui: 'https://canonical.example.org'}], local_origin: [])
     @context = Context.new(source, true, 0)
     Sinatra::Application.set :federation_context, @context
+    Sinatra::Application.set :federation_context_factory, nil
     Sinatra::Application.set :creation_ontology, @ontology
     @query = Object.new
     @query.define_singleton_method(:include) { |*_| self }
@@ -123,6 +130,43 @@ class TestFederationMetadataRoutes < Minitest::Test
     assert_equal 0, @context.runs
   end
 
+  def test_preview_requires_write_access_and_confirmation_forwards_only_nonce
+    @allowed = false
+    with_models { post '/ontologies/FED/submissions/3/metadata_sync/preview' }
+    assert_equal 403, last_response.status
+    assert_equal 0, @context.previews.to_i
+    @allowed = true
+    with_models { post '/ontologies/FED/submissions/3/metadata_sync/preview' }
+    assert_equal 200, last_response.status
+    assert_equal 'no-store', last_response.headers['cache-control']
+    assert_equal 'fixture-review', JSON.parse(last_response.body)['review_token']
+    assert_equal 0, @context.runs
+    with_models { post '/ontologies/FED/submissions/3/metadata_sync', review_token: 'fixture-review', remote_url: 'https://untrusted.example.org' }
+    assert_equal 'fixture-review', @context.last_review_token
+  end
+
+  def test_equivalent_source_query_cleanup_preserves_approval
+    @submission.pullLocation = RDF::URI.new('https://canonical.example.org/ontologies/FED/download?apikey=old-fixture')
+    @submission.metadataSyncApprovedSource = RDF::URI.new(@context.source.submission_url(3))
+    @submission.metadataSyncedAt = DateTime.iso8601('2024-01-01T00:00:00Z')
+    with_models { patch '/ontologies/FED/submissions/3', pullLocation: 'https://canonical.example.org/ontologies/FED/download' }
+    assert_equal 204, last_response.status
+    assert_equal @context.source.submission_url(3), @submission.metadataSyncApprovedSource.to_s
+    refute_nil @submission.metadataSyncedAt
+  end
+
+  def test_changed_source_or_submission_identity_clears_approval
+    @submission.pullLocation = RDF::URI.new('https://canonical.example.org/ontologies/FED/download')
+    @submission.metadataSyncApprovedSource = RDF::URI.new(@context.source.submission_url(3))
+    with_models { patch '/ontologies/FED/submissions/3', pullLocation: 'https://canonical.example.org/ontologies/OTHER/download' }
+    assert_equal 204, last_response.status
+    assert_nil @submission.metadataSyncApprovedSource
+    @submission.metadataSyncApprovedSource = RDF::URI.new(@context.source.submission_url(3))
+    with_models { patch '/ontologies/FED/submissions/3', submissionId: 4 }
+    assert_equal 204, last_response.status
+    assert_nil @submission.metadataSyncApprovedSource
+  end
+
   def test_manual_sync_requires_write_access_and_returns_correspondence_warning
     @allowed = false
     with_models { post '/ontologies/FED/submissions/3/metadata_sync' }
@@ -141,6 +185,8 @@ class TestFederationMetadataRoutes < Minitest::Test
       assert_equal 409, last_response.status, url
       assert_equal 'Canonical', @submission.description
       with_models { patch url, metadataSyncedAt: '2024-01-01' }
+      assert_equal 409, last_response.status, url
+      with_models { patch url, metadataSyncApprovedSource: 'https://forged.example.org/submissions/3' }
       assert_equal 409, last_response.status, url
     end
   end

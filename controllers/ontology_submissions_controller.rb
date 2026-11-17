@@ -120,23 +120,20 @@ class OntologySubmissionsController < ApplicationController
       reply federation_context(submission).status
     end
 
+    post '/:ontology_submission_id/metadata_sync/preview' do
+      ontology, submission = federation_submission
+      check_write_access(ontology)
+      headers 'Cache-Control' => 'no-store'
+      federation_sync_reply(federation_context(submission).preview(actor: current_user))
+    end
+
     post '/:ontology_submission_id/metadata_sync' do
       ontology, submission = federation_submission
       check_write_access(ontology)
       headers 'Cache-Control' => 'no-store'
-      result = federation_context(submission).run(actor: current_user,
+      result = federation_context(submission).run(actor: current_user, review_token: params['review_token'],
         queue: ->(record) { NcboCron::Models::OntologySubmissionParser.new.queue_submission(record, {all: true}) })
-      payload = result.to_h
-      code = if result.success?
-               200
-             elsif %i[submission_correspondence_required sync_in_progress source_changed local_metadata_changed].include?(result.error_code)
-               409
-             elsif %i[invalid_source_metadata incomplete_source_metadata source_visibility_conflict].include?(result.error_code)
-               422
-             else
-               503
-             end
-      reply code, payload
+      federation_sync_reply(result)
     end
 
     ##
