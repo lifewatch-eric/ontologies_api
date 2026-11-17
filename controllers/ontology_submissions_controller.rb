@@ -117,7 +117,7 @@ class OntologySubmissionsController < ApplicationController
     get '/:ontology_submission_id/metadata_sync' do
       _ontology, submission = federation_submission
       headers 'Cache-Control' => 'no-store'
-      reply federation_context(submission).status
+      reply federation_payload(federation_context(submission).status)
     end
 
     post '/:ontology_submission_id/metadata_sync/preview' do

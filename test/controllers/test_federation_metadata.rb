@@ -13,6 +13,7 @@ else
 ENV['RACK_ENV'] = 'test'
 require 'sinatra'
 require 'sinatra/namespace'
+require 'sinatra/json'
 require 'rack/test'
 require 'minitest/autorun'
 require 'ontologies_linked_data'
@@ -42,7 +43,7 @@ helpers do
   end
   def reply(*values)
     code = values.first.is_a?(Integer) ? values.shift : 200
-    halt code, {'Content-Type' => 'application/json'}, JSON.generate(values.first)
+    halt code, {'Content-Type' => 'application/json'}, LinkedData::Serializers::JSON.serialize(values.first)
   end
   def current_user
     env['REMOTE_USER']
@@ -128,6 +129,10 @@ class TestFederationMetadataRoutes < Minitest::Test
     assert_equal 200, last_response.status
     assert_equal 'no-store', last_response.headers['cache-control']
     assert_equal 0, @context.runs
+    value = JSON.parse(last_response.body)
+    assert_equal 'warning', value['state']
+    assert_equal ['description'], value['managed_fields']
+    assert_equal 'submission_correspondence_required', value['error_code']
   end
 
   def test_preview_requires_write_access_and_confirmation_forwards_only_nonce
@@ -140,6 +145,7 @@ class TestFederationMetadataRoutes < Minitest::Test
     assert_equal 200, last_response.status
     assert_equal 'no-store', last_response.headers['cache-control']
     assert_equal 'fixture-review', JSON.parse(last_response.body)['review_token']
+    assert_equal 'review', JSON.parse(last_response.body)['state']
     assert_equal 0, @context.runs
     with_models { post '/ontologies/FED/submissions/3/metadata_sync', review_token: 'fixture-review', remote_url: 'https://untrusted.example.org' }
     assert_equal 'fixture-review', @context.last_review_token

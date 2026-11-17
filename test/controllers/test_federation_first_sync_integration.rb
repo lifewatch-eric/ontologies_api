@@ -55,11 +55,17 @@ else
       Sinatra::Application.set :federation_context_factory, [factory]
       path = "/ontologies/#{acronym}/submissions/3/metadata_sync"
       header 'HOST', 'localhost'
+      get path, {}, 'REMOTE_USER' => @owner
+      assert_equal 200, last_response.status
+      status = JSON.parse(last_response.body)
+      assert_equal false, status['correspondence_confirmed']
+      assert_includes status['managed_fields'], 'description'
       post path, {}, 'REMOTE_USER' => @owner
       assert_equal 409, last_response.status
       post path + '/preview', {}, 'REMOTE_USER' => @owner
       assert_equal 200, last_response.status
       token = JSON.parse(last_response.body).fetch('review_token')
+      assert_equal 'review', JSON.parse(last_response.body)['state']
       previous = OntologySubmission.find(submission.id).include(:description, :metadataSyncedAt, :metadataSyncApprovedSource).first
       assert_equal 'Local API metadata', previous.description
       assert_nil previous.metadataSyncedAt
@@ -69,10 +75,13 @@ else
       result = JSON.parse(last_response.body)
       assert_equal 'synced', result['state']
       assert_equal false, result['reprocessing_queued']
+      assert_equal ['description'], result['changed_fields']
       stored = OntologySubmission.find(submission.id).include(:description, :metadataSyncedAt, :metadataSyncApprovedSource).first
       assert_equal 'Canonical API metadata', stored.description
       refute_nil stored.metadataSyncedAt
       assert_equal 'https://canonical.example.org/ontologies/A/submissions/3', stored.metadataSyncApprovedSource.to_s
+      get path, {}, 'REMOTE_USER' => @owner
+      assert_equal true, JSON.parse(last_response.body)['correspondence_confirmed']
       post path, {}, 'REMOTE_USER' => @owner
       assert_equal 200, last_response.status
       assert_empty JSON.parse(last_response.body)['changed_fields']

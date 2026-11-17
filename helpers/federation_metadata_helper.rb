@@ -1,4 +1,5 @@
 require 'sinatra/base'
+require 'json'
 
 module Sinatra
   module Helpers
@@ -67,6 +68,11 @@ module Sinatra
         [ontology, submission]
       end
 
+      def federation_payload(result)
+        # The linked-data serializer treats Symbol values as resources.
+        ::JSON.parse(::JSON.generate(result.to_h))
+      end
+
       def federation_sync_reply(result)
         payload = result.to_h
         failure = payload[:error_code]
@@ -79,7 +85,7 @@ module Sinatra
                else
                  503
                end
-        reply code, payload
+        reply code, federation_payload(payload)
       end
     end
   end
