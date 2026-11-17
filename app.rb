@@ -120,6 +120,9 @@ if LinkedData::OntologiesAPI.settings.enable_throttling
   require_relative 'config/rack_attack'
 end
 
+require_relative 'lib/rack/federation_metadata_cache'
+use Rack::FederationMetadataCache
+
 if LinkedData.settings.enable_http_cache
   require 'rack/cache'
   require 'redis-rack-cache'

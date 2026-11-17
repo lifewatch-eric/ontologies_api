@@ -3,7 +3,7 @@ require_relative '../test_case_helpers'
 class TestHTTPCacheHelper < TestCaseHelpers
 
   def before_suite
-    raise Exception, "Redis is unavailable, caching will not function" if LinkedData::HTTPCache.redis.ping.nil?
+    raise StandardError, "Redis is unavailable, caching will not function" if LinkedData::HTTPCache.redis.ping.nil?
     self.delete_ontologies_and_submissions
     ontologies = self._ontologies
     @@ontology = ontologies.shift
@@ -49,32 +49,33 @@ class TestHTTPCacheHelper < TestCaseHelpers
     return results[2]
   end
 
-  def test_cached_collection
-    #puts LinkedData.settings.enable_http_cache
+  def test_metadata_collection_is_not_cached
     get '/ontologies'
     assert_equal 200, last_response.status
-    token = last_response.headers["Last-Modified"]
+    assert_equal 'no-store', last_response.headers['Cache-Control']
+    assert_nil last_response.headers['Last-Modified']
+    token = Time.now.httpdate
     get '/ontologies', {}, {"HTTP_IF_MODIFIED_SINCE" => token}
-    assert_equal 304, last_response.status
-    sleep(1)
+    assert_equal 200, last_response.status
     @@ontology.name = "Test new name"
     @@ontology.save
     get '/ontologies'
     assert_equal 200, last_response.status
   end
 
-  def test_cached_single
-    #puts LinkedData.settings.enable_http_cache
+  def test_metadata_resource_is_not_cached
     get '/ontologies/' + @@ontology.acronym
     assert_equal 200, last_response.status
-    token = last_response.headers["Last-Modified"]
+    assert_equal 'no-store', last_response.headers['Cache-Control']
+    assert_nil last_response.headers['Last-Modified']
+    token = Time.now.httpdate
     get '/ontologies/' + @@ontology.acronym, {}, {"HTTP_IF_MODIFIED_SINCE" => token}
-    assert_equal 304, last_response.status
-    sleep(1)
+    assert_equal 200, last_response.status
     @@ontology.name = "Test new name"
     @@ontology.save
     get '/ontologies/' + @@ontology.acronym
     assert_equal 200, last_response.status
+    assert_equal 'Test new name', JSON.parse(last_response.body)['name']
   end
 
   def test_cached_segment
