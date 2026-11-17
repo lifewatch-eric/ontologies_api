@@ -4,7 +4,7 @@ module Rack
       \A/(?:
         ontologies(?:/[^/]+(?:/(?:latest_submission|submissions)(?:/\d+)?)?)?
         | submissions
-        | (?:contacts|agents)(?:/[^/]+)?
+        | (?:contacts|[Aa]gents)(?:/[^/]+)?
       )(?:/(?:datacite_metadata_json|ecoportal_metadata_json))?/?\z
     }x.freeze
 

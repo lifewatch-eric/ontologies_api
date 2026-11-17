@@ -6,6 +6,8 @@ The API middleware in lib/rack/federation_metadata_cache.rb uses Rack::Cache for
 
 The EcoPortal UI installs its matching Faraday cache extension when client caching is enabled. It uses the pinned client's invalidate_cache request header internally before cache lookup. No-store API replies are not cached again. This handles ordinary reads following manual or nightly synchronization; it does not depend on the curator's refresh URL parameter or a whole-cache flush.
 
+Agent references include the native `/Agents/:id` spelling as well as `/agents/:id` in both layers. Otherwise an ordinary edit or synchronization could update the stored Agent while a subsequent read retained its previous name.
+
 Tests use the real Rack::Cache and UI Faraday::ObjectCache with already-warm entries, covering success and rollback with unchanged HTTP validators. The local acceptance also reads a candidate during a paused publication, forces compensation and confirms immediate normal API/UI reads of the restored description and last-success timestamp.
 
 This cache policy increases metadata reads to the backing API. It does not add read snapshot isolation: a concurrent request can see the validated candidate while a synchronization is in progress. Failed candidate responses cannot persist in these caches after rollback.

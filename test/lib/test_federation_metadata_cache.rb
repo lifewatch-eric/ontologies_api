@@ -28,7 +28,7 @@ class TestFederationMetadataCache < Minitest::Test
     paths = ['/ontologies', '/submissions', '/ontologies/FED', '/ontologies/FED/submissions',
       '/ontologies/FED/submissions/3', '/ontologies/FED/latest_submission',
       '/ontologies/FED/submissions/3/datacite_metadata_json',
-      '/ontologies/FED/latest_submission/ecoportal_metadata_json', '/contacts/1', '/agents/1']
+      '/ontologies/FED/latest_submission/ecoportal_metadata_json', '/contacts/1', '/agents/1', '/Agents/1']
     paths.each do |path|
       url = "#{path}?case=#{object_id}"
       @description = 'Previous successful metadata'
