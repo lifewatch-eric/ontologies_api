@@ -101,6 +101,8 @@ class OntologiesController < ApplicationController
       submission = ont.latest_submission(status: :any)
 
       submission.bring(*OntologySubmission.attributes)
+      check_write_access(ont)
+      protect_federation_metadata!(submission)
       populate_from_params(submission, params)
       add_file_to_submission(ont, submission)
 

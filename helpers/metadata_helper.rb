@@ -8,6 +8,8 @@ module Sinatra
       def klass_metadata(klass, type)
         all_attr = []
         klass.attributes(:all).each do |attr|
+          next if klass == LinkedData::Models::OntologySubmission &&
+            LinkedData::Services::Federation::MetadataSync::PROVENANCE_FIELDS.include?(attr)
 
           if LinkedData.settings.id_url_prefix.nil? || LinkedData.settings.id_url_prefix.empty?
             id_url_prefix = "http://data.bioontology.org/"

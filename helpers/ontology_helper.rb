@@ -51,8 +51,10 @@ module Sinatra
       ##
       # Create a new OntologySubmission object based on the request data
       def create_submission(ont)
+        reject_federation_provenance!
         params = @params
         submission_id = ont.next_submission_id
+        protect_federated_creation!(ont, submission_id)
 
         # VocBench adapter
         params = old_eco_portal_adapter(params, ont)

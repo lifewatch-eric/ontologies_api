@@ -94,6 +94,8 @@ class OntologySubmissionsController < ApplicationController
       error 422, "You must provide an existing `submissionId` to patch" if submission.nil?
 
       submission.bring(*OntologySubmission.attributes)
+      check_write_access(ont)
+      protect_federation_metadata!(submission)
       params.delete("uploadFilePath")
       params.delete("diffFilePath")
       populate_from_params(submission, params)
@@ -110,6 +112,31 @@ class OntologySubmissionsController < ApplicationController
       end
 
       halt 204
+    end
+
+    get '/:ontology_submission_id/metadata_sync' do
+      _ontology, submission = federation_submission
+      headers 'Cache-Control' => 'no-store'
+      reply federation_context(submission).status
+    end
+
+    post '/:ontology_submission_id/metadata_sync' do
+      ontology, submission = federation_submission
+      check_write_access(ontology)
+      headers 'Cache-Control' => 'no-store'
+      result = federation_context(submission).run(actor: current_user,
+        queue: ->(record) { NcboCron::Models::OntologySubmissionParser.new.queue_submission(record, {all: true}) })
+      payload = result.to_h
+      code = if result.success?
+               200
+             elsif %i[submission_correspondence_required sync_in_progress source_changed local_metadata_changed].include?(result.error_code)
+               409
+             elsif %i[invalid_source_metadata incomplete_source_metadata source_visibility_conflict].include?(result.error_code)
+               422
+             else
+               503
+             end
+      reply code, payload
     end
 
     ##

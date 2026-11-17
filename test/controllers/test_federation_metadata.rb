@@ -1,0 +1,176 @@
+unless ENV['FEDERATION_ROUTE_HARNESS'] == '1'
+  require 'minitest/autorun'
+  require 'open3'
+  require 'rbconfig'
+
+  class TestFederationMetadataIsolatedRoutes < Minitest::Test
+    def test_real_routes_in_isolated_sinatra_process
+      output, status = Open3.capture2e({'FEDERATION_ROUTE_HARNESS' => '1'}, RbConfig.ruby, __FILE__)
+      assert status.success?, output
+    end
+  end
+else
+ENV['RACK_ENV'] = 'test'
+require 'sinatra'
+require 'sinatra/namespace'
+require 'rack/test'
+require 'minitest/autorun'
+require 'ontologies_linked_data'
+require 'json'
+
+set :run, false
+set :show_exceptions, false
+set :raise_errors, true
+register Sinatra::Namespace
+
+class ApplicationController
+  include Sinatra::Delegator
+  extend Sinatra::Delegator
+end
+
+Ontology = LinkedData::Models::Ontology unless defined?(Ontology)
+OntologySubmission = LinkedData::Models::OntologySubmission unless defined?(OntologySubmission)
+require_relative '../../helpers/access_control_helper'
+require_relative '../../helpers/federation_metadata_helper'
+require_relative '../../helpers/metadata_helper'
+require_relative '../../controllers/ontology_submissions_controller'
+require_relative '../../controllers/ontologies_controller'
+
+helpers do
+  def error(code, value)
+    halt code, JSON.generate(value)
+  end
+  def reply(*values)
+    code = values.first.is_a?(Integer) ? values.shift : 200
+    halt code, {'Content-Type' => 'application/json'}, JSON.generate(values.first)
+  end
+  def current_user
+    env['REMOTE_USER']
+  end
+  def federation_context(_record)
+    settings.federation_context
+  end
+  def populate_from_params(record, values)
+    values.each { |field, value| record.public_send("#{field}=", value) if record.respond_to?("#{field}=") }
+  end
+  def add_file_to_submission(*); end
+  def request_has_file?; false; end
+end
+
+post '/federation_creation_probe' do
+  reject_federation_provenance!
+  protect_federated_creation!(settings.creation_ontology, 3)
+  halt 204
+end
+
+get '/federation_metadata_schema_probe' do
+  reply klass_metadata(OntologySubmission, 'submission_metadata')
+end
+
+class TestFederationMetadataRoutes < Minitest::Test
+  include Rack::Test::Methods
+  Federation = LinkedData::Services::Federation
+  Context = Struct.new(:source, :allowed, :runs) do
+    def managed?; allowed; end
+    def status; {state: :warning, managed_fields: [:description], error_code: :submission_correspondence_required}; end
+    def run(**)
+      self.runs += 1
+      Federation::MetadataSync::Result.new(state: :warning, error_code: :submission_correspondence_required)
+    end
+  end
+
+  def app; Sinatra::Application; end
+
+  def setup
+    LinkedData.settings.enable_security = true
+    @ontology = Ontology.new(acronym: 'FED', name: 'Federation')
+    @allowed = true
+    test = self
+    @ontology.define_singleton_method(:writable?) { |_user| test.instance_variable_get(:@allowed) }
+    @ontology.define_singleton_method(:read_restricted?) { false }
+    @submission = OntologySubmission.new(submissionId: 3, description: 'Canonical')
+    @submission.id = RDF::URI.new('http://example.org/ontologies/FED/submissions/3')
+    @submission.define_singleton_method(:bring) { |*_| self }
+    @submission.define_singleton_method(:valid?) { true }
+    @submission.define_singleton_method(:save) { self }
+    submission = @submission
+    @ontology.define_singleton_method(:submission) { |_| submission }
+    @ontology.define_singleton_method(:latest_submission) { |**_| submission }
+    source = Federation::SourceResolver.resolve(pull_location: 'https://canonical.example.org/ontologies/FED/download',
+      portals: [{name: 'Canonical', api: 'https://canonical.example.org', ui: 'https://canonical.example.org'}], local_origin: [])
+    @context = Context.new(source, true, 0)
+    Sinatra::Application.set :federation_context, @context
+    Sinatra::Application.set :creation_ontology, @ontology
+    @query = Object.new
+    @query.define_singleton_method(:include) { |*_| self }
+    @query.define_singleton_method(:first) { test.instance_variable_get(:@ontology) }
+    @submission_query = Object.new
+    @submission_query.define_singleton_method(:include) { |*_| self }
+    @submission_query.define_singleton_method(:first) { submission }
+    header 'HOST', 'localhost'
+  end
+
+  def with_models
+    Ontology.stub(:find, @query) do
+      OntologySubmission.stub(:find, @submission_query) { yield }
+    end
+  end
+
+  def test_read_only_status_does_not_run_sync
+    with_models { get '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 200, last_response.status
+    assert_equal 'no-store', last_response.headers['cache-control']
+    assert_equal 0, @context.runs
+  end
+
+  def test_manual_sync_requires_write_access_and_returns_correspondence_warning
+    @allowed = false
+    with_models { post '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 403, last_response.status
+    assert_equal 0, @context.runs
+    @allowed = true
+    with_models { post '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 409, last_response.status
+    assert_equal 1, @context.runs
+    assert_equal 'submission_correspondence_required', JSON.parse(last_response.body)['error_code']
+  end
+
+  def test_both_patch_routes_reject_managed_changes_and_forged_provenance
+    ['/ontologies/FED/submissions/3', '/ontologies/FED/latest_submission'].each do |url|
+      with_models { patch url, description: 'Changed', pullLocation: '' }
+      assert_equal 409, last_response.status, url
+      assert_equal 'Canonical', @submission.description
+      with_models { patch url, metadataSyncedAt: '2024-01-01' }
+      assert_equal 409, last_response.status, url
+    end
+  end
+
+  def test_unchanged_managed_echo_does_not_block_local_fields
+    ['/ontologies/FED/submissions/3', '/ontologies/FED/latest_submission'].each do |url|
+      with_models { patch url, description: 'Canonical', pullLocation: 'https://files.example.org/local.owl' }
+      assert_equal 204, last_response.status, url
+      assert_equal 'Canonical', @submission.description
+      assert_equal 'https://files.example.org/local.owl', @submission.pullLocation.to_s
+      refute_nil @submission.metadataSyncRevision
+    end
+  end
+
+  def test_initial_canonical_creation_is_gated_and_provenance_cannot_be_forged
+    post '/federation_creation_probe', pullLocation: 'https://canonical.example.org/ontologies/FED/download'
+    assert_equal 409, last_response.status
+    post '/federation_creation_probe', metadataSyncRevision: 'forged'
+    assert_equal 422, last_response.status
+    @context.allowed = false
+    post '/federation_creation_probe', pullLocation: 'https://files.example.org/local.owl'
+    assert_equal 204, last_response.status
+  end
+
+  def test_internal_provenance_is_not_offered_as_editable_metadata
+    get '/federation_metadata_schema_probe'
+    assert_equal 200, last_response.status
+    names = JSON.parse(last_response.body).map { |row| row['attribute'] }
+    assert_includes names, 'description'
+    assert_empty names & Federation::MetadataSync::PROVENANCE_FIELDS.map(&:to_s)
+  end
+end
+end
