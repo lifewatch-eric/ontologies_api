@@ -87,7 +87,7 @@ class OntologySubmissionsController < ApplicationController
     # Update an existing submission of an ontology
     REQUIRES_REPROCESS = ["prefLabelProperty", "definitionProperty", "synonymProperty", "authorProperty", "classType", "hierarchyProperty", "obsoleteProperty", "obsoleteParent"]
     patch '/:ontology_submission_id' do
-      ont = Ontology.find(params["acronym"]).first
+      ont = Ontology.find(params["acronym"]).include(:acronym, :administeredBy, :acl, :viewingRestriction).first
       error 422, "You must provide an existing `acronym` to patch" if ont.nil?
 
       submission = ont.submission(params[:ontology_submission_id])

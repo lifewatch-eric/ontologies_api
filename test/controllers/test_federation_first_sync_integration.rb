@@ -85,11 +85,21 @@ else
       post path, {}, 'REMOTE_USER' => @owner
       assert_equal 200, last_response.status
       assert_empty JSON.parse(last_response.body)['changed_fields']
+      outsider = @fixture.actor
+      LinkedData.settings.enable_security = true
+      Thread.current[:remote_user] = @owner
       ["/ontologies/#{acronym}/submissions/3", "/ontologies/#{acronym}/latest_submission"].each do |patch_path|
+        patch patch_path, {masterFileName: 'local.owl'}, 'REMOTE_USER' => @owner
+        assert_equal 204, last_response.status
+        assert_equal 'local.owl', OntologySubmission.find(submission.id).include(:masterFileName).first.masterFileName
+        patch patch_path, {masterFileName: 'unauthorized.owl'}, 'REMOTE_USER' => outsider
+        assert_equal 403, last_response.status
         patch patch_path, {metadataSyncApprovedSource: 'https://forged.example.org'}, 'REMOTE_USER' => @owner
         assert_equal 409, last_response.status
       end
     ensure
+      Thread.current[:remote_user] = nil
+      LinkedData.settings.enable_security = false
       Sinatra::Application.set :federation_context_factory, nil
       @fixture.teardown if @fixture
     end
