@@ -29,8 +29,8 @@ GIT
 
 GIT
   remote: https://github.com/agroportal/ncbo_cron.git
-  revision: d3da6888c0efb62e4b1e790e478f9e00b73acaae
-  branch: master
+  revision: d5492f7b57cea8d62c61d96340f95d7497c21050
+  ref: d5492f7b57cea8d62c61d96340f95d7497c21050
   specs:
     ncbo_cron (0.0.1)
       dante
@@ -66,8 +66,8 @@ GIT
 
 GIT
   remote: https://github.com/lifewatch-eric/ontologies_linked_data.git
-  revision: ecb878a2915252f3901012e6235a09b9103b7da1
-  branch: update/align-to-agroportal-v3.1.1
+  revision: b2f0a4c2c5885b3cd056c60302868220b2ecd0a4
+  ref: b2f0a4c2c5885b3cd056c60302868220b2ecd0a4
   specs:
     ontologies_linked_data (0.0.1)
       activesupport
