@@ -28,23 +28,6 @@ GIT
       ruby-xxHash
 
 GIT
-  remote: https://github.com/agroportal/ncbo_cron.git
-  revision: d5492f7b57cea8d62c61d96340f95d7497c21050
-  ref: d5492f7b57cea8d62c61d96340f95d7497c21050
-  specs:
-    ncbo_cron (0.0.1)
-      dante
-      goo
-      google-analytics-data
-      google-apis-analytics_v3
-      mlanett-redis-lock
-      multi_json
-      ncbo_annotator
-      ontologies_linked_data
-      redis
-      rufus-scheduler
-
-GIT
   remote: https://github.com/agroportal/ncbo_ontology_recommender.git
   revision: a0e36c89e6e2f8502cac288df2992625649dad7a
   branch: development
@@ -63,6 +46,23 @@ GIT
     sparql-client (3.2.2)
       net-http-persistent (~> 4.0, >= 4.0.2)
       rdf (~> 3.2, >= 3.2.11)
+
+GIT
+  remote: https://github.com/lifewatch-eric/ncbo_cron.git
+  revision: d5492f7b57cea8d62c61d96340f95d7497c21050
+  ref: d5492f7b57cea8d62c61d96340f95d7497c21050
+  specs:
+    ncbo_cron (0.0.1)
+      dante
+      goo
+      google-analytics-data
+      google-apis-analytics_v3
+      mlanett-redis-lock
+      multi_json
+      ncbo_annotator
+      ontologies_linked_data
+      redis
+      rufus-scheduler
 
 GIT
   remote: https://github.com/lifewatch-eric/ontologies_linked_data.git
