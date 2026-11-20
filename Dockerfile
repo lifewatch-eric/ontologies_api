@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build arguments with specific versions for better reproducibility
-ARG RUBY_VERSION=3.1
+ARG RUBY_VERSION=3.4.13
 ARG DISTRO_NAME=slim-bookworm
 
 FROM ruby:${RUBY_VERSION}-${DISTRO_NAME}
