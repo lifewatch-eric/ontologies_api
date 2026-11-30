@@ -61,7 +61,8 @@ class HomeController < ApplicationController
       parse_item = ->(item) {
         begin
           parsed = JSON.parse(
-            item.gsub(/:(\w+)=>/, '"\1":').gsub('=>', ':').gsub('\"', '"')
+            # Ruby 3.4 stores symbol keys as {name: "x"}; older Rubies as {:name=>"x"}.
+            item.gsub(/([{,]\s*)(\w+): /, '\1"\2": ').gsub(/:(\w+)=>/, '"\1":').gsub('=>', ':').gsub('\"', '"')
           )
           yield(parsed) if block_given?
           parsed
