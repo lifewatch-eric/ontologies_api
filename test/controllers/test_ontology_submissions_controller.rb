@@ -605,7 +605,7 @@ class TestOntologySubmissionsController < TestCase
                                   attrs = OntologySubmission.goo_attrs_to_load([:all])
                                   embed_attrs = attrs.select { |x| x.is_a?(Hash) }.first || {}
                                   attrs.reject { |x| x.is_a?(Hash) }.map(&:to_s) + embed_attrs.keys.map(&:to_s)
-                                end.sort
+                                end.sort - %w[metadataSyncRevision metadataSyncApprovedSource] # internal #850 state, never serialized
 
     params = '?include=all&display_links=false&display_context=false'
 
