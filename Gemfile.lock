@@ -66,8 +66,8 @@ GIT
 
 GIT
   remote: https://github.com/lifewatch-eric/ontologies_linked_data.git
-  revision: ddf50841654d46fb3f5b93b5d4f50e42ce6df9c3
-  ref: ddf50841654d46fb3f5b93b5d4f50e42ce6df9c3
+  revision: 0a9f634bf67617d859229c8e342c1ab85a5270e9
+  ref: 0a9f634bf67617d859229c8e342c1ab85a5270e9
   specs:
     ontologies_linked_data (0.0.1)
       activesupport
