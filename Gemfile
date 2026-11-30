@@ -54,7 +54,7 @@ gem 'pandoc-ruby'
 gem 'ncbo_annotator', git: 'https://github.com/agroportal/ncbo_annotator.git', branch: 'development'
 gem 'ncbo_cron', git: 'https://github.com/agroportal/ncbo_cron.git', branch: 'master'
 gem 'ncbo_ontology_recommender', git: 'https://github.com/agroportal/ncbo_ontology_recommender.git', branch: 'development'
-gem 'ontologies_linked_data', git: 'https://github.com/lifewatch-eric/ontologies_linked_data.git', ref: '0a9f634bf67617d859229c8e342c1ab85a5270e9'
+gem 'ontologies_linked_data', git: 'https://github.com/lifewatch-eric/ontologies_linked_data.git', ref: 'e07b2e26e4d80ec5315f2cffcbfa9f2a26832897'
 gem 'goo', github: 'agroportal/goo', branch: 'development'
 gem 'sparql-client', github: 'agroportal/sparql-client', branch: 'development'
 
