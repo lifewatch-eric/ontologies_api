@@ -41,7 +41,7 @@ else
       data['description'] = 'Canonical API metadata'
       client = Object.new
       client.define_singleton_method(:ontology) { {'viewingRestriction' => 'public'} }
-      client.define_singleton_method(:submission) { |_| data }
+      client.define_singleton_method(:latest_submission) { data }
       factory = ->(record) do
         context = Federation::Context.new(record,
           portals: [{name: 'Canonical', api: 'https://canonical.example.org', ui: 'https://canonical.example.org', apikey: 'fixture-key'}],
@@ -79,7 +79,7 @@ else
       stored = OntologySubmission.find(submission.id).include(:description, :metadataSyncedAt, :metadataSyncApprovedSource).first
       assert_equal 'Canonical API metadata', stored.description
       refute_nil stored.metadataSyncedAt
-      assert_equal 'https://canonical.example.org/ontologies/A/submissions/3', stored.metadataSyncApprovedSource.to_s
+      assert_equal 'https://canonical.example.org/ontologies/A', stored.metadataSyncApprovedSource.to_s
       get path, {}, 'REMOTE_USER' => @owner
       assert_equal true, JSON.parse(last_response.body)['correspondence_confirmed']
       post path, {}, 'REMOTE_USER' => @owner

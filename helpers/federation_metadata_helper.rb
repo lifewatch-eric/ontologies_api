@@ -74,7 +74,7 @@ module Sinatra
       end
 
       def federation_sync_reply(result)
-        payload = result.to_h
+        payload = result.to_h.except(:cleared_fields) # Logged server-side only.
         failure = payload[:error_code]
         code = if failure.nil?
                  200

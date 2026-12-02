@@ -133,6 +133,9 @@ class OntologySubmissionsController < ApplicationController
       headers 'Cache-Control' => 'no-store'
       result = federation_context(submission).run(actor: current_user, review_token: params['review_token'],
         queue: ->(record) { NcboCron::Models::OntologySubmissionParser.new.queue_submission(record, {all: true}) })
+      unless result.cleared_fields.to_h.empty?
+        LOGGER.info("Federation metadata sync: #{ontology.acronym}/#{submission.submissionId} cleared #{result.cleared_log}")
+      end
       federation_sync_reply(result)
     end
 
