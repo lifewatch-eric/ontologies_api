@@ -115,14 +115,17 @@ class OntologySubmissionsController < ApplicationController
     end
 
     get '/:ontology_submission_id/metadata_sync' do
-      _ontology, submission = federation_submission
+      ontology, submission = federation_submission
       headers 'Cache-Control' => 'no-store'
       reply federation_payload(federation_context(submission).status)
+        .merge('latest_submission_id' => federation_latest_submission_id(ontology),
+               'synced_from' => submission.metadataSyncSource&.to_s)
     end
 
     post '/:ontology_submission_id/metadata_sync/preview' do
       ontology, submission = federation_submission
       check_write_access(ontology)
+      require_latest_federation_submission!(ontology, submission)
       headers 'Cache-Control' => 'no-store'
       federation_sync_reply(federation_context(submission).preview(actor: current_user))
     end
@@ -130,6 +133,7 @@ class OntologySubmissionsController < ApplicationController
     post '/:ontology_submission_id/metadata_sync' do
       ontology, submission = federation_submission
       check_write_access(ontology)
+      require_latest_federation_submission!(ontology, submission)
       headers 'Cache-Control' => 'no-store'
       result = federation_context(submission).run(actor: current_user, review_token: params['review_token'],
         queue: ->(record) { NcboCron::Models::OntologySubmissionParser.new.queue_submission(record, {all: true}) })

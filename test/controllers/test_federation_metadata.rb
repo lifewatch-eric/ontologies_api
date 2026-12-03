@@ -185,6 +185,24 @@ class TestFederationMetadataRoutes < Minitest::Test
     assert_equal 'submission_correspondence_required', JSON.parse(last_response.body)['error_code']
   end
 
+  def test_only_the_latest_submission_can_be_synced
+    @submission.metadataSyncSource = RDF::URI.new('https://canonical.example.org/ontologies/FED/submissions/8')
+    with_models { get '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 3, JSON.parse(last_response.body)['latest_submission_id']
+    assert_equal 'https://canonical.example.org/ontologies/FED/submissions/8', JSON.parse(last_response.body)['synced_from']
+    newer = OntologySubmission.new(submissionId: 4)
+    @ontology.define_singleton_method(:latest_submission) { |**_| newer }
+    with_models { get '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 4, JSON.parse(last_response.body)['latest_submission_id']
+    ['/ontologies/FED/submissions/3/metadata_sync/preview', '/ontologies/FED/submissions/3/metadata_sync'].each do |url|
+      with_models { post url }
+      assert_equal 409, last_response.status
+      assert_match(/not_latest_submission/, last_response.body)
+    end
+    assert_equal 0, @context.runs
+    assert_equal 0, @context.previews.to_i
+  end
+
   def test_both_patch_routes_reject_managed_changes_and_forged_provenance
     ['/ontologies/FED/submissions/3', '/ontologies/FED/latest_submission'].each do |url|
       with_models { patch url, description: 'Changed', pullLocation: '' }

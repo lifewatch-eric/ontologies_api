@@ -68,6 +68,18 @@ module Sinatra
         [ontology, submission]
       end
 
+      def federation_latest_submission_id(ontology)
+        ontology.latest_submission(status: :any)&.submissionId
+      end
+
+      # Only the latest submission follows the canonical portal (as in the nightly job), so older
+      # versions keep their own version, dates and description.
+      def require_latest_federation_submission!(ontology, submission)
+        latest = federation_latest_submission_id(ontology)
+        return if latest.nil? || latest == submission.submissionId
+        error 409, {error_code: 'not_latest_submission', latest_submission_id: latest}
+      end
+
       def federation_payload(result)
         # The linked-data serializer treats Symbol values as resources.
         ::JSON.parse(::JSON.generate(result.to_h))
