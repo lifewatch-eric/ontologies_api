@@ -280,6 +280,28 @@ class TestFederationMetadataRoutes < Minitest::Test
     assert_equal 422, last_response.status
   end
 
+  def test_disabled_sync_routes_answer_without_a_context
+    sync_off
+    with_models { get '/ontologies/FED/submissions/3/metadata_sync' }
+    assert_equal 200, last_response.status
+    assert_equal 'no-store', last_response.headers['cache-control']
+    value = JSON.parse(last_response.body)
+    assert_equal [], value['managed_fields']
+    assert_nil value['error_code']
+    assert_equal 3, value['latest_submission_id']
+    ['/ontologies/FED/submissions/3/metadata_sync/preview', '/ontologies/FED/submissions/3/metadata_sync'].each do |url|
+      @allowed = false
+      with_models { post url }
+      assert_equal 403, last_response.status, url
+      @allowed = true
+      with_models { post url }
+      assert_equal 409, last_response.status, url
+      assert_equal 'sync_disabled', JSON.parse(last_response.body)['error_code'], url
+    end
+    assert_equal 0, @context.runs
+    assert_equal 0, @context.previews.to_i
+  end
+
   def test_internal_provenance_is_not_offered_as_editable_metadata
     get '/federation_metadata_schema_probe'
     assert_equal 200, last_response.status

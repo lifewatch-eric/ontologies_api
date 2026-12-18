@@ -103,6 +103,16 @@ module Sinatra
         error 409, {error_code: 'not_latest_submission', latest_submission_id: latest}
       end
 
+      def require_federation_enabled!
+        error 409, {error_code: 'sync_disabled'} unless federation_enabled?
+      end
+
+      # Sync off: the status of a submission with no canonical source, so the UI locks nothing.
+      def federation_unsynced_status(submission)
+        {state: :disabled, source: nil, managed_fields: [], last_synced_at: submission.metadataSyncedAt,
+         correspondence_confirmed: false, error_code: nil}
+      end
+
       def federation_payload(result)
         # The linked-data serializer treats Symbol values as resources.
         ::JSON.parse(::JSON.generate(result.to_h))

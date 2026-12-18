@@ -117,7 +117,8 @@ class OntologySubmissionsController < ApplicationController
     get '/:ontology_submission_id/metadata_sync' do
       ontology, submission = federation_submission
       headers 'Cache-Control' => 'no-store'
-      reply federation_payload(federation_context(submission).status)
+      status = federation_enabled? ? federation_context(submission).status : federation_unsynced_status(submission)
+      reply federation_payload(status)
         .merge('latest_submission_id' => federation_latest_submission_id(ontology),
                'synced_from' => submission.metadataSyncSource&.to_s)
     end
@@ -125,6 +126,7 @@ class OntologySubmissionsController < ApplicationController
     post '/:ontology_submission_id/metadata_sync/preview' do
       ontology, submission = federation_submission
       check_write_access(ontology)
+      require_federation_enabled!
       require_latest_federation_submission!(ontology, submission)
       headers 'Cache-Control' => 'no-store'
       federation_sync_reply(federation_context(submission).preview(actor: current_user))
@@ -133,6 +135,7 @@ class OntologySubmissionsController < ApplicationController
     post '/:ontology_submission_id/metadata_sync' do
       ontology, submission = federation_submission
       check_write_access(ontology)
+      require_federation_enabled!
       require_latest_federation_submission!(ontology, submission)
       headers 'Cache-Control' => 'no-store'
       result = federation_context(submission).run(actor: current_user, review_token: params['review_token'],
