@@ -49,7 +49,49 @@ class TestHTTPCacheHelper < TestCaseHelpers
     return results[2]
   end
 
+  def with_sync(value)
+    saved = LinkedData.settings.enable_metadata_sync
+    LinkedData.settings.enable_metadata_sync = value
+    yield
+  ensure
+    LinkedData.settings.enable_metadata_sync = saved
+  end
+
+  def test_cached_collection_when_sync_is_off
+    with_sync(false) do
+      get '/ontologies'
+      assert_equal 200, last_response.status
+      token = last_response.headers["Last-Modified"]
+      get '/ontologies', {}, {"HTTP_IF_MODIFIED_SINCE" => token}
+      assert_equal 304, last_response.status
+      sleep(1)
+      @@ontology.name = "Test new name"
+      @@ontology.save
+      get '/ontologies'
+      assert_equal 200, last_response.status
+    end
+  end
+
+  def test_cached_single_when_sync_is_off
+    with_sync(false) do
+      get '/ontologies/' + @@ontology.acronym
+      assert_equal 200, last_response.status
+      token = last_response.headers["Last-Modified"]
+      get '/ontologies/' + @@ontology.acronym, {}, {"HTTP_IF_MODIFIED_SINCE" => token}
+      assert_equal 304, last_response.status
+      sleep(1)
+      @@ontology.name = "Test new name"
+      @@ontology.save
+      get '/ontologies/' + @@ontology.acronym
+      assert_equal 200, last_response.status
+    end
+  end
+
   def test_metadata_collection_is_not_cached
+    with_sync(true) { metadata_collection_is_not_cached }
+  end
+
+  def metadata_collection_is_not_cached
     get '/ontologies'
     assert_equal 200, last_response.status
     assert_equal 'no-store', last_response.headers['Cache-Control']
@@ -64,6 +106,10 @@ class TestHTTPCacheHelper < TestCaseHelpers
   end
 
   def test_metadata_resource_is_not_cached
+    with_sync(true) { metadata_resource_is_not_cached }
+  end
+
+  def metadata_resource_is_not_cached
     get '/ontologies/' + @@ontology.acronym
     assert_equal 200, last_response.status
     assert_equal 'no-store', last_response.headers['Cache-Control']

@@ -21,7 +21,19 @@ class TestFederationMetadataCache < Minitest::Test
     end
     @cache = Rack::Cache.new(backend, metastore: 'heap:/', entitystore: 'heap:/')
     @legacy = Rack::MockRequest.new(@cache)
-    @request = Rack::MockRequest.new(Rack::FederationMetadataCache.new(@cache))
+    @sync = true
+    @request = Rack::MockRequest.new(Rack::FederationMetadataCache.new(@cache, enabled: -> { @sync }))
+  end
+
+  def test_disabled_sync_keeps_the_existing_metadata_cache
+    @sync = false
+    path = "/ontologies/FED/submissions/3?case=#{object_id}"
+    @request.get(path)
+    @description = 'Changed'
+    response = @request.get(path)
+    assert_equal 'Previous successful metadata', JSON.parse(response.body)['description']
+    assert_equal 1, @calls
+    assert_match(/max-age=3600/, response['cache-control'])
   end
 
   def test_warm_metadata_reads_are_fresh_after_success_and_rollback

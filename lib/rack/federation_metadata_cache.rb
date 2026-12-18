@@ -8,12 +8,14 @@ module Rack
       )(?:/(?:datacite_metadata_json|ecoportal_metadata_json))?/?\z
     }x.freeze
 
-    def initialize(app)
+    # enabled: callable checked per request; with the sync off, metadata reads keep the normal cache.
+    def initialize(app, enabled:)
       @app = app
+      @enabled = enabled
     end
 
     def call(env)
-      return @app.call(env) unless %w[GET HEAD].include?(env['REQUEST_METHOD']) && METADATA_PATH.match?(env['PATH_INFO'])
+      return @app.call(env) unless @enabled.call && %w[GET HEAD].include?(env['REQUEST_METHOD']) && METADATA_PATH.match?(env['PATH_INFO'])
 
       # Metadata publication and rollback can share the same second-level cache validator.
       env = env.merge('rack-cache.force-pass' => true)

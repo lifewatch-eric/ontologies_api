@@ -121,7 +121,7 @@ if LinkedData::OntologiesAPI.settings.enable_throttling
 end
 
 require_relative 'lib/rack/federation_metadata_cache'
-use Rack::FederationMetadataCache
+use Rack::FederationMetadataCache, enabled: -> { LinkedData::Services::Federation.enabled? }
 
 if LinkedData.settings.enable_http_cache
   require 'rack/cache'
