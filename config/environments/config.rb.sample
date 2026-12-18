@@ -52,6 +52,8 @@ LinkedData.config do |config|
   config.sparql_endpoint_url = "http://sparql.bioontology.org"
   config.repository_folder            = REPOSITORY_FOLDER.to_s
 #  config.enable_notifications          = false
+  # Canonical metadata sync (#850). Off by default; turn it on here and in ncbo_cron alike.
+#  config.enable_metadata_sync          = true
 
    # SPARQL logging
    config.log_file = './sparql.log'

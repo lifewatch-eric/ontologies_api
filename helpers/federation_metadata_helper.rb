@@ -8,7 +8,12 @@ module Sinatra
         LinkedData::Services::Federation::Context.new(submission)
       end
 
+      def federation_enabled?
+        LinkedData::Services::Federation.enabled?
+      end
+
       def protect_federation_metadata!(submission)
+        return protect_unsynced_metadata!(submission) unless federation_enabled?
         original = submission
         submission = LinkedData::Services::Federation::FieldPolicy.with_all_languages do
           OntologySubmission.find(submission.id).include(OntologySubmission.attributes).first
@@ -35,14 +40,31 @@ module Sinatra
         id_changed = params.key?('submissionId') && params['submissionId'].to_i != submission.submissionId
         ontology_changed = params.key?('ontology') && params['ontology'].to_s != submission.ontology.id.to_s
         if id_changed || ontology_changed || (pointer_changed && (current_source.nil? || current_source != proposed_source))
-          original.metadataSyncedAt = nil
-          original.metadataSyncSource = nil
-          original.metadataSyncError = nil
-          original.metadataSyncApprovedSource = nil
-          original.metadataSyncRevision = SecureRandom.uuid
+          clear_federation_approval(original)
         end
       rescue LinkedData::Services::Federation::EditPolicy::Rejected
         error 409, {error_code: 'canonical_metadata_read_only'}
+      end
+
+      # Sync off: no Context or store read. Provenance stays read-only, and an earlier approval is dropped
+      # when the source or identity changes, since it is bound to the canonical ontology and would still match.
+      def protect_unsynced_metadata!(submission)
+        LinkedData::Services::Federation::EditPolicy.filter(submission, params, context: nil)
+        return if submission.metadataSyncSource.to_s.empty? && submission.metadataSyncApprovedSource.to_s.empty?
+        changed = (params.key?('pullLocation') && params['pullLocation'].to_s != submission.pullLocation.to_s) ||
+          (params.key?('submissionId') && params['submissionId'].to_i != submission.submissionId) ||
+          (params.key?('ontology') && params['ontology'].to_s != submission.ontology.id.to_s)
+        clear_federation_approval(submission) if changed
+      rescue LinkedData::Services::Federation::EditPolicy::Rejected
+        error 409, {error_code: 'canonical_metadata_read_only'}
+      end
+
+      def clear_federation_approval(submission)
+        submission.metadataSyncedAt = nil
+        submission.metadataSyncSource = nil
+        submission.metadataSyncError = nil
+        submission.metadataSyncApprovedSource = nil
+        submission.metadataSyncRevision = SecureRandom.uuid
       end
 
       def reject_federation_provenance!
@@ -51,6 +73,7 @@ module Sinatra
       end
 
       def protect_federated_creation!(ontology, submission_id)
+        return unless federation_enabled?
         candidate = OntologySubmission.new(ontology: ontology, submissionId: submission_id)
         candidate.pullLocation = RDF::URI.new(params['pullLocation']) if params['pullLocation']
         if federation_context(candidate).managed?

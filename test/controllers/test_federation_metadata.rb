@@ -89,6 +89,8 @@ class TestFederationMetadataRoutes < Minitest::Test
   def app; Sinatra::Application; end
 
   def setup
+    @sync_setting = LinkedData.settings.enable_metadata_sync
+    LinkedData.settings.enable_metadata_sync = true
     LinkedData.settings.enable_security = true
     @ontology = Ontology.new(acronym: 'FED', name: 'Federation')
     @allowed = true
@@ -116,6 +118,15 @@ class TestFederationMetadataRoutes < Minitest::Test
     @submission_query.define_singleton_method(:include) { |*_| self }
     @submission_query.define_singleton_method(:first) { submission }
     header 'HOST', 'localhost'
+  end
+
+  def teardown
+    LinkedData.settings.enable_metadata_sync = @sync_setting
+  end
+
+  def sync_off
+    LinkedData.settings.enable_metadata_sync = false
+    Sinatra::Application.set :federation_context_factory, [->(_) { raise 'Context built while the sync is off' }]
   end
 
   def with_models
@@ -233,6 +244,40 @@ class TestFederationMetadataRoutes < Minitest::Test
     @context.allowed = false
     post '/federation_creation_probe', pullLocation: 'https://files.example.org/local.owl'
     assert_equal 204, last_response.status
+  end
+
+  def test_disabled_sync_leaves_canonical_fields_editable_but_provenance_read_only
+    sync_off
+    @submission.pullLocation = RDF::URI.new('https://canonical.example.org/ontologies/FED/download')
+    ['/ontologies/FED/submissions/3', '/ontologies/FED/latest_submission'].each do |url|
+      with_models { patch url, description: "Edited via #{url}" }
+      assert_equal 204, last_response.status, url
+      assert_equal "Edited via #{url}", @submission.description
+      with_models { patch url, metadataSyncApprovedSource: 'https://forged.example.org/submissions/3' }
+      assert_equal 409, last_response.status, url
+    end
+    assert_nil @submission.metadataSyncRevision, 'a never-synced submission gets no sync state'
+  end
+
+  def test_disabled_sync_drops_an_earlier_approval_when_identity_or_source_changes
+    sync_off
+    approved = RDF::URI.new(@context.source.ontology_url)
+    @submission.metadataSyncApprovedSource = approved
+    with_models { patch '/ontologies/FED/submissions/3', description: 'Local edit' }
+    assert_equal 204, last_response.status
+    assert_equal approved, @submission.metadataSyncApprovedSource
+    with_models { patch '/ontologies/FED/submissions/3', submissionId: 4 }
+    assert_equal 204, last_response.status
+    assert_nil @submission.metadataSyncApprovedSource
+    refute_nil @submission.metadataSyncRevision
+  end
+
+  def test_disabled_sync_lets_canonical_creation_through
+    sync_off
+    post '/federation_creation_probe', pullLocation: 'https://canonical.example.org/ontologies/FED/download'
+    assert_equal 204, last_response.status
+    post '/federation_creation_probe', metadataSyncRevision: 'forged'
+    assert_equal 422, last_response.status
   end
 
   def test_internal_provenance_is_not_offered_as_editable_metadata
