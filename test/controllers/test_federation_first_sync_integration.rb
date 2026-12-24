@@ -31,7 +31,8 @@ else
       submission = OntologySubmission.new(ontology: ontology, submissionId: 3, URI: RDF::URI.new('https://example.org/' + acronym),
         hasOntologyLanguage: LinkedData::Models::OntologyFormat.find('OWL').first,
         released: DateTime.iso8601('2024-01-01T00:00:00Z'), status: 'production', contact: [contact],
-        description: 'Local API metadata', pullLocation: RDF::URI.new('https://canonical.example.org/ontologies/A/download'))
+        description: 'Local API metadata', includedInDataCatalog: [RDF::URI.new(LinkedData.settings.rest_url_prefix)],
+        pullLocation: RDF::URI.new('https://canonical.example.org/ontologies/A/download'))
       submission.save
       created << submission
       submission.bring_remaining
